@@ -1,0 +1,31 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "kt": {
+      "rooms": {
+        "$code": {
+          ".read": "auth != null",
+          ".write": "auth != null",
+          ".validate": "$code.matches(/^[0-9]{4}$/)",
+          "meta": {
+            "state": { ".validate": "newData.val() === 'lobby' || newData.val() === 'playing'" },
+            "round": { ".validate": "newData.isNumber()" }
+          },
+          "players": {
+            "$uid": {
+              ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 6 && newData.child('seat').isNumber() && newData.child('seat').val() >= 0 && newData.child('seat').val() <= 3"
+            }
+          },
+          "game": {
+            "takes": {
+              "$k": {
+                ".validate": "newData.child('w').isString() && newData.child('w').val().length <= 8 && newData.child('s').isNumber()"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
