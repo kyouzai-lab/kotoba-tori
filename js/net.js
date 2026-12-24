@@ -4,8 +4,8 @@
 //
 // データの形（Firebase では kt/rooms/{4けた} の下）
 //   meta    : { host: 作った人, state: 'lobby'|'playing', round: 何試合目, seed: 運のたね, startAt: 始まる時刻, at: 作った時刻 }
-//   players : { その人のID: { name, seat: 0〜3, on: つながっているか } }
-//   game    : { round, names: { 席: 名前 }（始まったときの全員。とちゅうでぬけた人ものこる）, n: 取った回数, cells: { マス番号: seat }, takes: { 0: {s: seat, p: 通り道, w: 言葉}, 1: … } }
+//   players : { その人のID: { name, seat: 0〜3, on: つながっているか } }（name は、つながっている間だけ入っている。切れたら '' になる）
+//   game    : { round, seats: { 席: その人のID }（始まったときの全員。とちゅうでぬけた人ものこる。名前は書かない）, n: 取った回数, cells: { マス番号: seat }, takes: { 0: {s: seat, p: 通り道, w: 言葉}, 1: … } }
 
 const SDK = '10.14.1';
 const SDK_FILES = [
@@ -14,7 +14,8 @@ const SDK_FILES = [
   ['firebase-database-compat.js', 'sha384-g5H2aNdtgRBYOBLsuOAuHvUXWnw4bswmU+tYjmGc1G3JfKxl79uWwV4sQarJsLwu'],
 ];
 const ROOT = 'kt/rooms';
-const STALE = 3 * 3600 * 1000;      // 3時間たった部屋は、空いているものとして使い回す
+const STALE = 3 * 3600 * 1000;      // 3時間たった部屋は、空いているものとして使い回す・片づける
+const MINE = 'kt_rooms';            // この端末が入ったことのある部屋の番号（片づけ用）
 const qs = new URLSearchParams(location.search);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -105,28 +106,49 @@ export async function initNet() {
   const cfg = window.FIREBASE_CONFIG || {};
   const db = (cfg.apiKey && !qs.has('local')) ? await makeFirebaseDb() : makeLocalDb();
   const uid = db.uid;
-  let code = null, unsub = null, cancelOD = null, online = false;
+  let code = null, my = null, unsub = null, cancelOD = null, online = false;   // my：{ name, seat }（自分の名前は端末の中におぼえておく）
   const room = () => ROOT + '/' + code;
-  const inUse = r => r && r.meta && db.now() - (r.meta.at || 0) < STALE && Object.values(r.players || {}).some(p => p.on);
+  const anyOn = r => Object.values(r.players || {}).some(p => p.on);
+  const isOld = r => db.now() - ((r.meta && r.meta.at) || 0) >= STALE;
+  const inUse = r => r && r.meta && !isOld(r) && anyOn(r);
 
-  function enter(c) {
-    code = c;
+  // 自分を「いる」にして名前を書く。
+  // 順番が大事：先に「接続が切れたら名前を消す」をサーバーにたのんでから、名前を書く（画面を閉じただけでも名前が残らない）
+  // 部屋や自分がもう消えていたら（cur が空）、書かない
+  function appear() {
+    const p = room() + '/players/' + uid, { name, seat } = my;
     if (cancelOD) cancelOD();
-    cancelOD = db.onDisconnect(room() + '/players/' + uid + '/on', false);
+    cancelOD = db.onDisconnect(p, { name: '', seat, on: false });
+    return db.transaction(p, cur => cur && { name, seat, on: true });
+  }
+  function enter(c, name, seat) {
+    code = c; my = { name, seat };
+    tidy(c).catch(e => console.warn(e));
+    return appear();
   }
   // 電波が切れると「おやすみ中」になる。つながり直したら、自分で「いる」にもどす
   function comeBack() {
-    if (!code) return;
-    enter(code);
-    Promise.resolve(db.set(room() + '/players/' + uid + '/on', true)).catch(e => console.warn(e));
+    if (code) appear().catch(e => console.warn(e));
+  }
+  // 前に入った部屋のうち、だれもいなくて3時間たったものを消す（すぐ消すと、みんなが同時に iPad を閉じただけで試合が消える）
+  async function tidy(add) {
+    const load = () => { try { return JSON.parse(localStorage.getItem(MINE) || '[]'); } catch (_) { return []; } };
+    const save = l => { try { localStorage.setItem(MINE, JSON.stringify(l.slice(-30))); } catch (_) {} };
+    const before = load().filter(c => c !== add);
+    if (add) save(before.concat(add));
+    for (const c of before) {
+      const done = await db.transaction(ROOT + '/' + c, r => (!r || (isOld(r) && !anyOn(r)) ? null : undefined));
+      if (done) save(load().filter(x => x !== c));
+    }
   }
   // この端末の中の「部屋にいる」だけを終わりにする（部屋のデータはさわらない）
   function forget() {
     if (unsub) unsub(); unsub = null;
     if (cancelOD) cancelOD(); cancelOD = null;
-    code = null;
+    code = my = null;
   }
   db.onConn(ok => { const back = ok && !online; online = ok; if (back) comeBack(); });
+  tidy().catch(e => console.warn(e));
   return {
     mode: db.mode, uid, now: db.now, onConn: db.onConn,
     get code() { return code; },
@@ -137,9 +159,9 @@ export async function initNet() {
         const c = String(1000 + Math.floor(Math.random() * 9000));
         const ok = await db.transaction(ROOT + '/' + c, cur => {
           if (inUse(cur)) return;                         // 使われている番号はやめる
-          return { meta: { host: uid, state: 'lobby', round: 0, at: db.now() }, players: { [uid]: { name, seat: 0, on: true } } };
+          return { meta: { host: uid, state: 'lobby', round: 0, at: db.now() }, players: { [uid]: { name: '', seat: 0, on: true } } };
         });
-        if (ok) { enter(c); return c; }
+        if (ok) { await enter(c, name, 0); return c; }
       }
       throw new Error('部屋を作れませんでした');
     },
@@ -150,18 +172,18 @@ export async function initNet() {
       if (!inUse(r)) return 'none';
       const back = r.players && r.players[uid];           // 前に入っていた人（読みこみ直し）は、始まっていても戻れる
       if (!back && r.meta.state !== 'lobby') return 'playing';
-      let res = 'ok';
+      let res = 'ok', seat = 0;
       await db.transaction(ROOT + '/' + c + '/players', ps => {
         res = 'ok'; ps = ps || {};
-        if (ps[uid]) { ps[uid].name = name; ps[uid].on = true; return ps; }
+        if (ps[uid]) { seat = ps[uid].seat; ps[uid].on = true; return ps; }
         const seats = Object.values(ps).map(p => p.seat);
         if (seats.length >= 4) { res = 'full'; return; }
-        let s = 0; while (seats.includes(s)) s++;
-        ps[uid] = { name, seat: s, on: true };
+        seat = 0; while (seats.includes(seat)) seat++;
+        ps[uid] = { name: '', seat, on: true };               // 名前は enter で書く
         return ps;
       });
       if (res !== 'ok') return res;
-      enter(c);
+      await enter(c, name, seat);
       return 'ok';
     },
 
@@ -170,7 +192,7 @@ export async function initNet() {
       if (unsub) unsub();
       unsub = db.on(room(), r => {
         const me = r && r.players && r.players[uid];
-        if (online && me && me.name && !me.on) { comeBack(); return; }   // 前の接続の「切れた」が、おくれて届いたとき（もどすと、すぐ新しい知らせが来る）
+        if (online && me && !me.on) { comeBack(); return; }   // 前の接続の「切れた」が、おくれて届いたとき（もどすと、すぐ新しい知らせが来る）
         cb(r);
       });
     },
@@ -178,20 +200,19 @@ export async function initNet() {
 
     async leave() {
       if (!code) return;
-      const c = code; forget();
+      const c = code, gone = db.set(room() + '/players/' + uid, null);   // 自分を消してから「切れたら…」のたのみを取り消す（間で切れても名前が残らない）
+      forget(); await gone;
       const ps = (await db.get(ROOT + '/' + c + '/players')) || {};
-      const others = Object.keys(ps).filter(k => k !== uid && ps[k].on);
-      if (others.length) await db.set(ROOT + '/' + c + '/players/' + uid, null);
-      else await db.set(ROOT + '/' + c, null);            // さいごの1人がぬけたら部屋を消す
+      if (!Object.keys(ps).some(k => k !== uid && ps[k].on)) await db.set(ROOT + '/' + c, null);   // さいごの1人がぬけたら部屋を消す
     },
 
     // 作った人がいなくなったら、自分が「作った人」をひきつぐ
     takeHost() { return db.update(room() + '/meta', { host: uid }); },
 
     // はじめる（作った人だけ）。全員の画面で同じ時刻に始まる
-    // names：{ 席: 名前 }。とちゅうでだれかがぬけても、読みこみ直した人の画面で並びと色がかわらないように残す
-    async start(round, names) {
-      await db.set(room() + '/game', { round, n: 0, names: names || {} });
+    // seats：{ 席: その人のID }。とちゅうでだれかがぬけても、読みこみ直した人の画面で並びと色がかわらないように残す
+    async start(round, seats) {
+      await db.set(room() + '/game', { round, n: 0, seats: seats || {} });
       await db.update(room() + '/meta', { state: 'playing', round, seed: (Math.random() * 2 ** 31) | 0, startAt: db.now() + 4500 });
     },
     toLobby() { return db.update(room() + '/meta', { state: 'lobby' }); },

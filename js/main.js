@@ -1,7 +1,7 @@
 // 画面の切りかえ・タイトルの設定・友だちと対戦の部屋。
 import { loadDict } from './dict.js';
-import { startGame, stopGame, remoteTake, setOffline, refreshResult } from './game.js';
-import { initNet, toList } from './net.js';
+import { startGame, stopGame, remoteTake, setOffline, refreshResult, setPlayerName } from './game.js?v=5';
+import { initNet, toList } from './net.js?v=5';
 import { tone, unlock, isMuted, setMuted } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -59,7 +59,14 @@ $('startBtn').addEventListener('click', () => {
 });
 
 /* ---------- 友だちと対戦 ---------- */
-let net = null, inRoom = false, roomNow = null, playRound = null, applied = 0, seatIdx = {}, wasHost = false;
+let net = null, inRoom = false, roomNow = null, playRound = null, applied = 0, seatIdx = {}, seatIds = [], wasHost = false;
+// 見たことのある名前（ID→名前）。切れた人・ぬけた人の名前は通信のデータから消えるので、このタブの中だけでおぼえておく
+let known = {};
+const saveKnown = () => { try { sessionStorage.setItem('kt_names', JSON.stringify({ code: net.code, known })); } catch (_) {} };
+function loadKnown() {
+  known = {};
+  try { const k = JSON.parse(sessionStorage.getItem('kt_names')); if (k && k.code === net.code) known = k.known; } catch (_) {}
+}
 const JOIN_MSG = { none: 'その番号の部屋は 見つからないよ', full: 'この部屋は いっぱいだよ', playing: '今の試合が 終わるまで まってね' };
 const joinMsg = t => { $('joinMsg').textContent = t; };
 
@@ -97,6 +104,7 @@ $('joinBtn').addEventListener('click', async () => {
 function enterRoom() {
   inRoom = true; playRound = null; roomNow = null;
   try { sessionStorage.setItem('kt_code', net.code); } catch (_) {}
+  loadKnown();
   $('roomCode').textContent = net.code;
   $('slots').textContent = ''; $('roomMsg').textContent = '';
   show('s-room'); tone(880, .12);
@@ -105,6 +113,7 @@ function enterRoom() {
 function leaveRoom(gone) {
   if (!inRoom) return;
   inRoom = false; stopGame();
+  known = {}; try { sessionStorage.removeItem('kt_names'); } catch (_) {}
   if (gone) net.forget(); else net.leave().catch(e => console.warn(e));
   show('s-title');
 }
@@ -112,8 +121,8 @@ $('leaveBtn').addEventListener('click', () => leaveRoom());
 $('goBtn').addEventListener('click', () => {
   if (!roomNow) return;
   $('goBtn').disabled = true;
-  const names = {}; Object.values(roomNow.players).forEach(p => { names[p.seat] = p.name; });
-  net.start((roomNow.meta.round || 0) + 1, names).catch(e => console.warn(e));
+  const seats = {}; Object.keys(roomNow.players).forEach(id => { seats[roomNow.players[id].seat] = id; });
+  net.start((roomNow.meta.round || 0) + 1, seats).catch(e => console.warn(e));
 });
 
 // 部屋のデータが変わるたびに呼ばれる
@@ -121,7 +130,11 @@ function onRoom(room) {
   if (!inRoom) return;
   if (!room || !room.meta || !room.players || !room.players[net.uid]) { leaveRoom(true); return; }   // 部屋がなくなった
   roomNow = room;
-  const list = Object.keys(room.players).map(id => Object.assign({ id }, room.players[id])).sort((a, b) => a.seat - b.seat);
+  let isNew = false;
+  Object.keys(room.players).forEach(id => { const n = room.players[id].name; if (n && known[id] !== n) { known[id] = n; isNew = true; } });
+  if (isNew) saveKnown();
+  const nameOf = id => known[id] || (!room.players[id] ? 'ぬけた人' : room.players[id].on ? '…' : 'おやすみ');
+  const list = Object.keys(room.players).map(id => Object.assign({ id }, room.players[id], { name: nameOf(id) })).sort((a, b) => a.seat - b.seat);
   // 作った人がいなくなったら、のこっている中で席の番号がいちばん小さい人がひきつぐ
   const host = room.players[room.meta.host];
   if (!host || !host.on) { const first = list.find(p => p.on); if (first && first.id === net.uid) { net.takeHost().catch(e => console.warn(e)); return; } }   // ひきつぐと、すぐ新しい知らせが来る
@@ -131,10 +144,11 @@ function onRoom(room) {
   if (room.meta.state === 'playing') {
     if (playRound !== room.meta.round) {                 // 新しい試合が始まった
       playRound = room.meta.round; applied = 0;
-      // 始まったときの全員で並べる（とちゅうでぬけた人も入れる）。Firebase は席0〜3の名前を配列で返すことがある
-      const names = room.game && room.game.round === playRound && room.game.names;
-      const all = names ? Object.keys(names).filter(s => names[s] != null).map(s => ({ seat: +s, name: names[s] })).sort((a, b) => a.seat - b.seat) : list;
+      // 始まったときの全員で並べる（とちゅうでぬけた人も入れる）。Firebase は席0〜3を配列で返すことがある
+      const seats = room.game && room.game.round === playRound && room.game.seats;
+      const all = seats ? Object.keys(seats).filter(s => seats[s] != null).map(s => ({ seat: +s, id: seats[s], name: nameOf(seats[s]) })).sort((a, b) => a.seat - b.seat) : list;
       seatIdx = {}; all.forEach((p, i) => { seatIdx[p.seat] = i; });
+      seatIds = all.map(p => p.id);
       const mySeat = room.players[net.uid].seat, round = playRound;
       show('s-battle');
       startGame({
@@ -143,7 +157,7 @@ function onRoom(room) {
         net: { claim: (pa, w) => net.claim(round, mySeat, pa, w), isHost: () => !!roomNow && roomNow.meta.host === net.uid, again: () => net.toLobby() },
         onExit: () => leaveRoom(),
       });
-    }
+    } else if (isNew) seatIds.forEach((id, i) => { if (known[id]) setPlayerName(i, known[id], mark(known[id])); });   // 「おやすみ」だった人がもどって、名前がわかった
     const g = room.game;
     if (g && g.round === playRound) {                    // まだ画面に出していない「取った」を順に出す
       const takes = toList(g.takes);

@@ -36,6 +36,12 @@ function buildChips() {
   P.forEach((pl, p) => { chip(p).querySelector('.nm').textContent = pl.name; });
 }
 const chip = p => document.querySelector('.chip[data-p="' + p + '"]');
+// 試合のとちゅうで名前がわかったとき（友だちと対戦）
+export function setPlayerName(p, name, mark) {
+  if (!P[p] || P[p].name === name) return;
+  P[p].name = name; P[p].mark = mark;
+  const c = chip(p); if (c) { c.querySelector('.nm').textContent = name; c.querySelector('.av').textContent = mark; }
+}
 function refreshLead() {
   const top = Math.max(...scores);
   P.forEach((_, p) => chip(p).classList.toggle('lead', top > 0 && scores[p] === top));

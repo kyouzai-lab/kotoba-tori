@@ -20,11 +20,12 @@ assert.equal(await e.join(code, 'お'), 'full');                       // 5人�
 // Node には「ほかのタブの変化を知らせるしくみ」がないので、見るたびに読み直す
 const fresh = () => new Promise(res => a.watch(res));
 let room = await fresh();
-assert.deepEqual(Object.values(room.players).map(p => p.seat).sort(), [0, 1, 2, 3]);
+assert.deepEqual(Object.values(room.players).map(p => p.name + p.seat).sort(), ['あ0', 'い1', 'う2', 'え3']);
 
 await d.leave(); room = await fresh();
 assert.equal(Object.keys(room.players).length, 3);
-await a.start(1, { 0: 'あ', 1: 'い', 2: 'う' }); room = await fresh();
+const seats = { 0: a.uid, 1: b.uid, 2: c.uid };
+await a.start(1, seats); room = await fresh();
 assert.equal(room.meta.state, 'playing'); assert.equal(room.meta.round, 1); assert.ok(room.meta.startAt > Date.now());
 assert.equal(await e.join(code, 'お'), 'playing');                    // 始まった部屋には入れない
 
@@ -36,7 +37,7 @@ assert.equal(await c.claim(2, 2, [30, 31], 'かき'), false);            // 前�
 room = await fresh();
 const { toList } = await import('../js/net.js');
 assert.deepEqual(toList(room.game.takes).map(t => t.w), ['あいう', 'えお']);
-assert.deepEqual(room.game.names, { 0: 'あ', 1: 'い', 2: 'う' });        // 取ったあとも、始まったときの全員がのこる
+assert.deepEqual(room.game.seats, seats);                             // 取ったあとも、始まったときの全員がのこる（名前は書かない）
 assert.equal(room.game.cells[5], 0); assert.equal(room.game.cells[17], 1);
 
 await a.toLobby(); room = await fresh();
