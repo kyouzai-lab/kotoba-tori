@@ -21,6 +21,7 @@ const wordEl = $('word'), msgEl = $('msg'), over = $('over'), poly = document.qu
 
 let opt = null, dict = null, P = [], me = 0;
 let KANA = [], cells = [], owner = [], scores = [], shown = [], combos = [], taken = [], hidden = [];
+let activeId = -1;   // なぞっている指の番号
 let path = [], active = false, locked = false, running = false, timeLeft = GAME_SEC;
 let tick = 0, cpuT = 0, msgT = 0, startT = [];
 let now = () => Date.now(), endAt = 0, offline = false;   // now：みんなでそろえた時計（通信ありのときはサーバーの時刻）
@@ -110,14 +111,19 @@ function renderPath() {
 board.addEventListener('pointerdown', e => {
   unlock();
   if (!running || locked || offline) return;
+  // なぞっているとちゅうで、ほかの指や手のひらがさわっても、なぞりを切らない（iPad）
+  if (active && e.pointerId !== activeId) {
+    if (!e.isPrimary) return;
+    active = false; path = []; renderPath();   // 前の指の「はなした」がとどかなかったとき
+  }
   const i = cellAt(e.clientX, e.clientY);
   if (i == null) return;
-  active = true; path = [i];
+  active = true; activeId = e.pointerId; path = [i];
   try { board.setPointerCapture(e.pointerId); } catch (_) {}
   tone(SC[0], .1); renderPath(); e.preventDefault();
 });
 board.addEventListener('pointermove', e => {
-  if (!active) return;
+  if (!active || e.pointerId !== activeId) return;
   const i = cellAt(e.clientX, e.clientY);
   if (i == null) return;
   const last = path[path.length - 1];
@@ -128,8 +134,8 @@ board.addEventListener('pointermove', e => {
   tone(SC[Math.min(path.length - 1, SC.length - 1)], .1);
   renderPath();
 });
-function release() {
-  if (!active) return;
+function release(e) {
+  if (!active || (e && e.pointerId !== activeId)) return;
   active = false;
   const pa = path.slice(), w = pa.map(i => KANA[i]).join('');
   path = []; renderPath();

@@ -14,7 +14,10 @@ export function tone(f, d = .12, type = 'triangle', v = .16, when = 0) {
     o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + .03);
   } catch (_) {}
 }
-// iPad は、画面にさわってからでないと音が出ない
-export function unlock() { if (ac && ac.state === 'suspended') ac.resume(); }
+// iPad は、画面にさわってからでないと音が出ない。スリープからもどったあとも止まったままのことがある
+export function unlock() {
+  if (!ac || ac.state === 'running') return;
+  try { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+}
 export const isMuted = () => muted;
 export function setMuted(v) { muted = v; try { localStorage.setItem('kt_mute', v ? '1' : '0'); } catch (_) {} }

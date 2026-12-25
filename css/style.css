@@ -3,7 +3,8 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;background:#0f0b2b;line-height:1; /* 行の高さを決めておく（フォントや端末で高さが変わらないように） */
   font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","BIZ UDPGothic","Yu Gothic UI",sans-serif;
-  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  touch-action:manipulation;overscroll-behavior:none} /* 2回つづけてさわっても拡大しない・引っぱっても画面がゆれない（iPad） */
 input{user-select:text;-webkit-user-select:text}
 button{font:inherit;cursor:pointer}
 #stage{position:absolute;left:0;top:0;width:1180px;height:820px;transform-origin:0 0;overflow:hidden;--me:#3d8bff;--meD:#1f5fd0;

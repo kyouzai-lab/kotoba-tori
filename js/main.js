@@ -1,6 +1,6 @@
 // 画面の切りかえ・タイトルの設定・友だちと対戦の部屋。
 import { loadDict } from './dict.js';
-import { startGame, stopGame, remoteTake, setOffline, refreshResult, setPlayerName } from './game.js?v=5';
+import { startGame, stopGame, remoteTake, setOffline, refreshResult, setPlayerName } from './game.js?v=6';
 import { initNet, toList } from './net.js?v=5';
 import { tone, unlock, isMuted, setMuted } from './audio.js';
 
@@ -23,6 +23,14 @@ function fit() {
   stage.style.top = Math.max(0, (innerHeight - 820 * s) / 2) + 'px';
 }
 addEventListener('resize', fit); fit();
+
+// iPad のおまもり：指をはなしたとき・画面にもどったときに音を起こす／キーボードを閉じたら画面のずれをもどす
+['pointerup', 'touchend'].forEach(t => addEventListener(t, unlock, true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) unlock(); });
+document.addEventListener('focusout', () => setTimeout(() => {
+  const a = document.activeElement;
+  if (!a || a.tagName !== 'INPUT') scrollTo(0, 0);
+}, 50));
 
 function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id));
