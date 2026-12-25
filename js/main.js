@@ -1,6 +1,6 @@
 // 画面の切りかえ・タイトルの設定・友だちと対戦の部屋。
 import { loadDict } from './dict.js';
-import { startGame, stopGame, remoteTake, setOffline, refreshResult, setPlayerName } from './game.js?v=7';
+import { startGame, stopGame, remoteTake, setOffline, refreshResult, setPlayerName } from './game.js?v=8';
 import { initNet, toList } from './net.js?v=5';
 import { tone, unlock, isMuted, setMuted } from './audio.js';
 
@@ -56,6 +56,7 @@ $('name').value = store.get('name', '');
 $('name').addEventListener('change', () => store.set('name', $('name').value.trim()));
 function myName(fallback) { const n = $('name').value.trim(); store.set('name', n); return n || fallback; }
 const mark = name => [...name][0];
+const face = i => '<svg viewBox="0 0 64 64"><use href="#c' + i + '"/></svg>';   // どうぶつの顔（絵は index.html）
 
 /* ---------- コンピューターと対戦 ---------- */
 $('startBtn').addEventListener('click', () => {
@@ -185,12 +186,15 @@ function onRoom(room) {
     d.className = 'slot' + (p ? ' in' + (p.on ? '' : ' off') : '');
     if (p) {
       d.style.setProperty('--c', COLORS[i]);
-      const av = document.createElement('span'); av.className = 'av'; av.style.background = COLORS[i]; av.textContent = mark(p.name);
+      const av = document.createElement('span'); av.className = 'av'; av.style.background = COLORS[i]; av.innerHTML = face(i);
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name;
       const tag = document.createElement('span'); tag.className = 'tag';
       tag.textContent = [p.id === net.uid ? '自分' : '', p.id === room.meta.host ? '部屋を作った人' : '', p.on ? '' : 'おやすみ中'].filter(Boolean).join('・');
       d.append(av, nm, tag);
-    } else d.textContent = 'あいている';
+    } else {   // あいている席：うすい顔
+      const av = document.createElement('span'); av.className = 'av'; av.style.background = COLORS[i]; av.innerHTML = face(i);
+      d.append(av, 'あいている');
+    }
     slots.appendChild(d);
   }
   const n = list.filter(p => p.on).length;

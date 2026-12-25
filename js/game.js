@@ -8,6 +8,7 @@ import { tone, SC, unlock } from './audio.js';
 const C = 88, GAME_SEC = 90;   // 1試合の長さ（秒）。変えたら index.html の「1分30秒で」と 1:30 も直す
 const COLORS = ['#3d8bff', '#ff5a4e', '#2fc46b', '#ffb321'];
 const DARKS = ['#1f5fd0', '#c93a30', '#1f9a50', '#c98a10'];
+const BAKE = ['#f6cf8b', '#f2c67c', '#f8d79a'];   // ビスケットの やき色
 // コンピューターの強さ：1人が次の言葉を取るまでの秒数と、ねらう文字数
 const LEVELS = {
   easy:   { wait: [26, 40], lens: [2, 2, 2, 3, 3, 3, 4] },
@@ -17,7 +18,7 @@ const LEVELS = {
 const HINT = 'となりの文字を なぞって ことばを つくろう';
 const $ = id => document.getElementById(id);
 const stage = $('stage'), inner = $('inner'), board = $('board'), fx = $('fx'), center = $('center');
-const wordEl = $('word'), msgEl = $('msg'), over = $('over'), poly = document.querySelector('#line polyline');
+const wordEl = $('word'), msgEl = $('msg'), over = $('over'), polys = document.querySelectorAll('#line polyline');
 
 let opt = null, dict = null, P = [], me = 0;
 let KANA = [], cells = [], owner = [], scores = [], shown = [], combos = [], taken = [], hidden = [];
@@ -27,10 +28,11 @@ let tick = 0, cpuT = 0, msgT = 0, startT = [];
 let now = () => Date.now(), endAt = 0, offline = false;   // now：みんなでそろえた時計（通信ありのときはサーバーの時刻）
 
 /* ---------- 上の帯 ---------- */
+const face = p => '<svg viewBox="0 0 64 64"><use href="#c' + p + '"/></svg>';   // どうぶつの顔（絵は index.html）
 function buildChips() {
   const html = p => `<div class="chip${p === me ? ' me' : ''}" data-p="${p}" style="--c:${COLORS[p]}">
     <svg class="crown" viewBox="0 0 28 20"><path d="M2 18 L1 4 L8 10 L14 1 L20 10 L27 4 L26 18 Z" fill="#ffd93b" stroke="#a36b00" stroke-width="2" stroke-linejoin="round"/></svg>
-    <span class="av">${P[p].mark}</span><span class="who"><div class="nm"></div><div class="cb"></div></span><span class="sc">0</span></div>`;
+    <span class="av">${face(p)}</span><div class="nm"></div><div class="sc">0</div><div class="cb"></div></div>`;
   const half = Math.ceil(P.length / 2), ids = P.map((_, p) => p);
   $('chipsL').innerHTML = ids.slice(0, half).map(html).join('');
   $('chipsR').innerHTML = ids.slice(half).map(html).join('');
@@ -41,7 +43,7 @@ const chip = p => document.querySelector('.chip[data-p="' + p + '"]');
 export function setPlayerName(p, name, mark) {
   if (!P[p] || P[p].name === name) return;
   P[p].name = name; P[p].mark = mark;
-  const c = chip(p); if (c) { c.querySelector('.nm').textContent = name; c.querySelector('.av').textContent = mark; }
+  const c = chip(p); if (c) c.querySelector('.nm').textContent = name;
 }
 function refreshLead() {
   const top = Math.max(...scores);
@@ -56,7 +58,9 @@ function countUp(p) {
     setTimeout(step, 40);
   };
   step();
-  chip(p).animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 260 });
+  const c = chip(p);
+  c.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 260 });
+  c.classList.add('happy'); clearTimeout(c._h); c._h = setTimeout(() => c.classList.remove('happy'), 1100);   // 点が入ると にっこり
 }
 function showCombo(p) {
   const c = combos[p];
@@ -77,7 +81,10 @@ function buildBoard() {
   cells = KANA.map((k, i) => {
     const c = document.createElement('div');
     c.className = 'cell'; c.dataset.i = i;
-    c.appendChild(el('div', k)).className = 't';
+    const t = c.appendChild(el('div', k)); t.className = 't';
+    // ビスケットらしく、少しずつ かたむきと やき色を変える（見た目だけ）
+    t.style.setProperty('--r', ((Math.random() - .5) * 5).toFixed(1) + 'deg');
+    t.style.setProperty('--bk', BAKE[Math.floor(Math.random() * BAKE.length)]);
     board.appendChild(c);
     return c;
   });
@@ -98,11 +105,12 @@ function cellAt(x, y) {
 }
 function renderPath() {
   cells.forEach((c, i) => c.classList.toggle('on', path.includes(i)));
-  poly.setAttribute('points', path.map(i => cx(i) + ',' + (cy(i) - 8)).join(' '));
+  const pts = path.map(i => cx(i) + ',' + (cy(i) - 8)).join(' ');
+  polys.forEach(l => l.setAttribute('points', pts));
   if (path.length) {
     center.dataset.mode = 'word';
     const n = path.length;
-    wordEl.style.fontSize = Math.min(46, Math.floor(290 / n)) + 'px';
+    wordEl.style.fontSize = Math.min(42, Math.floor(250 / n)) + 'px';
     wordEl.textContent = '';
     path.forEach(i => wordEl.appendChild(el('i', KANA[i])));
     if (n >= 2) wordEl.appendChild(el('span', n + '文字')).className = 'n';
@@ -180,7 +188,7 @@ function applyTake(p, pa, w, quiet) {
   const r = scoreWord(combos[p], len), gain = r.pts;
   combos[p] = r.combo; taken[p].push(w); showCombo(p);
   if (quiet) {
-    pa.forEach(i => { owner[i] = p; cells[i].classList.add('hole'); cells[i].firstChild.style.borderColor = col + '77'; });
+    pa.forEach(i => { owner[i] = p; cells[i].classList.add('hole'); cells[i].firstChild.style.setProperty('--c', col); });
     scores[p] += gain; shown[p] = scores[p]; chip(p).querySelector('.sc').textContent = scores[p]; refreshLead();
     return;
   }
@@ -200,26 +208,28 @@ function applyTake(p, pa, w, quiet) {
       [5, 7, 9].forEach((s, k) => tone(SC[s], .2, 'square', .07, .28 + k * .08));
       shake(r.n >= 3 ? 12 : 7);
     } else if (len >= 5) { banner(len + '文字！', 'すごい'); shake(9); }
+    else setTimeout(() => paku(mx, my), len * 55);
   } else {
     tone(330, .09, 'square', .05);
-    setMsg([el('span', P[p].name, 'color:' + col), 'が', el('b', w), 'をとった' + (r.n >= 2 ? '（れんさ' + r.n + '）' : '')], 'ev', 1800);
+    setMsg([el('span', P[p].name, 'color:' + DARKS[p]), 'が', el('b', w), 'をとった' + (r.n >= 2 ? '（れんさ' + r.n + '）' : '')], 'ev', 1800);
   }
   if (running && !solve(current(), dict.trie).size) setTimeout(finish, 900);
 }
 function burst(i, col) {
   const c = cells[i], t = c.firstChild;
   c.classList.remove('on');
+  const ring = '0 0 0 5px ' + col;   // 取った人の色の わ
   t.animate([
-    { transform: 'scale(1)', background: col, color: '#fff' },
-    { transform: 'scale(1.32) rotate(8deg)', background: col, color: '#fff', offset: .45 },
-    { transform: 'scale(0) rotate(50deg)', background: col, color: '#fff', opacity: 0 },
+    { transform: 'scale(1)', boxShadow: ring },
+    { transform: 'scale(1.2) rotate(-8deg)', boxShadow: ring, offset: .4 },
+    { transform: 'scale(0) rotate(40deg)', boxShadow: ring, opacity: 0 },
   ], { duration: 330, easing: 'ease-in' });
   // 画面がかくれていてもアニメの終わりを待たずに進むよう、時間で切りかえる
-  setTimeout(() => { c.classList.add('hole'); t.style.borderColor = col + '77'; }, 330);
+  setTimeout(() => { c.classList.add('hole'); t.style.setProperty('--c', col); }, 330);
   for (let k = 0; k < 7; k++) {
     const d = document.createElement('div');
     d.className = 'pt'; d.style.left = cx(i) + 'px'; d.style.top = cy(i) + 'px';
-    d.style.background = k % 3 ? col : '#fff';
+    d.style.background = k % 3 ? (k % 2 ? '#e0aa5c' : '#c98f45') : col;   // ビスケットのくず＋取った人の色
     const a = Math.random() * Math.PI * 2, r = 50 + Math.random() * 70;
     fx.appendChild(d);
     d.animate([{ transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 },
@@ -242,6 +252,16 @@ function fly(p, gain, mx, my) {
     { transform: `translate(calc(-50% + ${x1 - x0}px),calc(-50% + ${y1 - y0}px)) scale(.6)` }],
     { duration: 680, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'forwards' });
   setTimeout(() => { f.remove(); scores[p] += gain; countUp(p); refreshLead(); }, 680);
+}
+// 自分が取ったときの「ぱくっ！」
+function paku(x, y) {
+  const d = el('div', 'ぱくっ！'); d.className = 'paku';
+  d.style.left = Math.min(Math.max(x, 90), 966) + 'px'; d.style.top = Math.max(y - 46, 30) + 'px';
+  fx.appendChild(d);
+  d.animate([{ transform: 'translate(-50%,-30%) scale(.5)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.15)', opacity: 1, offset: .2 },
+    { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .7 }, { transform: 'translate(-50%,-110%) scale(1)', opacity: 0 }],
+    { duration: 800, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => d.remove(), 800);
 }
 function banner(big, small) {
   const d = el('div', big);
@@ -362,7 +382,7 @@ function showResult() {
   order.forEach((p, r) => {
     const row = el('div', ''); row.className = 'row' + (p === me ? ' me' : '');
     row.appendChild(el('span', String(scores[p] === scores[order[0]] ? 1 : r + 1))).className = 'rk';
-    row.appendChild(el('span', P[p].mark, 'background:' + COLORS[p])).className = 'av';
+    const av = row.appendChild(el('span', '', 'background:' + COLORS[p])); av.className = 'av'; av.innerHTML = face(p);
     row.appendChild(el('span', P[p].name));
     row.appendChild(el('span', scores[p] + '点', 'margin-left:auto')).className = 'sc';
     res.appendChild(row);
