@@ -27,6 +27,7 @@ button{font:inherit;cursor:pointer}
 .btn{font-size:28px;font-weight:800;color:var(--ink);background:var(--pink);border:3px solid var(--ink);border-radius:20px;padding:11px 40px;box-shadow:0 6px 0 var(--ink)}
 .btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
 .btn.sub{background:var(--cream)}
+.btn.friend{background:#ffdc6b}   /* 友だちと対戦：カスタードの黄色 */
 .btn.small{font-size:18px;padding:7px 20px;border-radius:16px;box-shadow:0 4px 0 var(--ink)}
 .btn:disabled{background:#eee6da;color:#b3a594;border-color:#b3a594;box-shadow:0 6px 0 #b3a594;cursor:default}
 .card{background:var(--cream);color:var(--ink);border:3px solid var(--ink);border-radius:28px;box-shadow:0 8px 0 var(--ink)}
