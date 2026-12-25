@@ -1,6 +1,6 @@
 // 画面の切りかえ・タイトルの設定・友だちと対戦の部屋。
 import { loadDict } from './dict.js';
-import { startGame, stopGame, remoteTake, setOffline, refreshResult, setPlayerName } from './game.js?v=6';
+import { startGame, stopGame, remoteTake, setOffline, refreshResult, setPlayerName } from './game.js?v=7';
 import { initNet, toList } from './net.js?v=5';
 import { tone, unlock, isMuted, setMuted } from './audio.js';
 

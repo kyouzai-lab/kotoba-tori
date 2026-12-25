@@ -5,7 +5,7 @@ import { solve, makeBoard, COLS } from './board.js';
 import { scoreWord } from './score.js';
 import { tone, SC, unlock } from './audio.js';
 
-const C = 88, GAME_SEC = 180;
+const C = 88, GAME_SEC = 90;   // 1試合の長さ（秒）。変えたら index.html の「1分30秒で」と 1:30 も直す
 const COLORS = ['#3d8bff', '#ff5a4e', '#2fc46b', '#ffb321'];
 const DARKS = ['#1f5fd0', '#c93a30', '#1f9a50', '#c98a10'];
 // コンピューターの強さ：1人が次の言葉を取るまでの秒数と、ねらう文字数
