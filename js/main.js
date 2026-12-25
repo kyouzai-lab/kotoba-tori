@@ -59,12 +59,16 @@ const mark = name => [...name][0];
 const face = i => '<svg viewBox="0 0 64 64"><use href="#c' + i + '"/></svg>';   // どうぶつの顔（絵は index.html）
 
 /* ---------- コンピューターと対戦 ---------- */
+// タイトルのカード：1だんめ（名前・だれと あそぶか）→ 2だんめ（コンピューターの人数・つよさ）
+const setStep = n => { $('setupCard').dataset.step = n; };
+$('cpuBtn').addEventListener('click', () => { unlock(); tone(660, .08); myName(''); setStep(2); });
+$('backBtn').addEventListener('click', () => { tone(660, .08); setStep(1); });
 $('startBtn').addEventListener('click', () => {
   unlock();
   const name = myName('あなた');
   const players = [{ name, mark: mark(name) }].concat(CPUS.slice(0, +setup.rivals));
   show('s-battle');
-  startGame({ dict, players, me: 0, level: setup.level, onExit: () => show('s-title') });
+  startGame({ dict, players, me: 0, level: setup.level, onExit: () => { setStep(1); show('s-title'); } });   // タイトルにもどったら 1だんめから
 });
 
 /* ---------- 友だちと対戦 ---------- */
@@ -208,17 +212,17 @@ $('menuBtn').addEventListener('click', () => $('menu').classList.add('show'));
 $('resumeBtn').addEventListener('click', () => $('menu').classList.remove('show'));
 $('quitBtn').addEventListener('click', () => {
   $('menu').classList.remove('show');
-  if (inRoom) leaveRoom(); else { stopGame(); show('s-title'); }
+  if (inRoom) leaveRoom(); else { stopGame(); setStep(1); show('s-title'); }
 });
 
 /* ---------- 辞書の読みこみ ---------- */
 async function boot() {
-  $('startBtn').disabled = $('friendBtn').disabled = true;
+  $('cpuBtn').disabled = $('startBtn').disabled = $('friendBtn').disabled = true;
   $('loadmsg').textContent = '辞書を じゅんび中…';
   try {
     dict = await loadDict();
     $('loadmsg').textContent = '';
-    $('startBtn').disabled = $('friendBtn').disabled = false;
+    $('cpuBtn').disabled = $('startBtn').disabled = $('friendBtn').disabled = false;
   } catch (e) {
     $('loadmsg').textContent = '';
     const b = document.createElement('button');

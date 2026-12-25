@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&family=Mochiy+Pop+One&display=swap">
-<link rel="stylesheet" href="css/style.css?v=6">
+<link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
 <div id="stage">
@@ -102,14 +102,23 @@
       <i class="spark" style="left:640px;top:96px;animation-delay:3.85s"></i>
     </div>
     <p class="lead">ひらがなを <b>なぞって</b> ことばを <b>とりあおう</b></p>
-    <div class="card setup">
+    <div class="card setup" id="setupCard" data-step="1">
       <div class="peek" aria-hidden="true"><span><svg viewBox="0 0 64 64"><use href="#c0"/></svg></span><span><svg class="r1" viewBox="0 0 64 64"><use href="#c1"/></svg><svg class="r2" viewBox="0 0 64 64"><use href="#c2"/></svg><svg class="r3" viewBox="0 0 64 64"><use href="#c3"/></svg></span></div>
-      <label class="field"><span>なまえ</span><input id="name" maxlength="6" placeholder="6文字まで" autocomplete="off"></label>
+      <!-- 1だんめ：名前と、だれと あそぶか -->
+      <div class="step s1">
+        <label class="field"><span>なまえ</span><input id="name" maxlength="6" placeholder="6文字まで" autocomplete="off"></label>
+        <button class="btn big" id="cpuBtn" disabled><b>コンピューターと対戦</b><small>ねこ・うさぎ・ペンギンと あそぶ</small></button>
+        <button class="btn sub big" id="friendBtn" disabled><b>友だちと対戦</b><small>部屋の番号を 教えあって、2〜4人で あそぶ</small></button>
+        <p id="loadmsg">辞書を じゅんび中…</p>
+      </div>
+      <!-- 2だんめ：コンピューターの人数と つよさ -->
+      <div class="step s2">
+        <h2>コンピューターと対戦</h2>
       <div class="field"><span>あいて</span><div class="seg" data-seg="rivals"><button data-v="1">1人</button><button data-v="2">2人</button><button data-v="3" class="cur">3人</button></div></div>
       <div class="field"><span>つよさ</span><div class="seg" data-seg="level"><button data-v="easy">よわい</button><button data-v="normal" class="cur">ふつう</button><button data-v="hard">つよい</button></div></div>
-      <button class="btn" id="startBtn" disabled>コンピューターと対戦</button>
-      <button class="btn sub" id="friendBtn" disabled>友だちと対戦</button>
-      <p id="loadmsg">辞書を じゅんび中…</p>
+        <button class="btn" id="startBtn" disabled>はじめる</button>
+        <button class="btn sub" id="backBtn">もどる</button>
+      </div>
     </div>
     <div class="links">
       <button class="btn sub small" data-go="s-howto">あそび方</button>
@@ -215,6 +224,6 @@
   <div id="loading"></div>
 </div>
 <script src="js/firebase-config.js?v=2"></script>
-<script type="module" src="js/main.js?v=8"></script>
+<script type="module" src="js/main.js?v=9"></script>
 </body>
 </html>
